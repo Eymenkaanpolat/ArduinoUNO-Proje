@@ -2,15 +2,33 @@
 #include "lcd.h"
 #include "interrupt.h" // Senin kesme kütüphanen
 #include "uart.h"
+#include "timer.h"     // Senin timer kütüphanen (Timer1, 1 sn kesme)
 #include <util/delay.h>
 
-volatile uint8_t i = 0;  // On/Off durumu
+volatile uint8_t i = 1;  // 0 = sayıyor, 1 = durdu
 volatile uint32_t s = 0; // Sayaç
 
-// INT0 (D2) Kesmesi: On/Off
+// Timer1 (1 saniyede bir): say ve sesi başlat
+ISR(TIMER1_COMPA_vect)
+{
+    if (!i)
+    {
+        s++;
+        pinW('D', 5, i);
+    }
+}
+
+// Aynı saniyenin 100 ms sonrası: sesi kapat
+ISR(TIMER1_COMPB_vect)
+{
+    pinW('D', 5, 0);
+}
+
+// INT0 (D2) Kesmesi: On/Off (LED de burada)
 ISR(INT0_vect)
 {
     i = !i;
+    pinW('D', 6, !i); // Sayıyorsa LED yanık
 }
 
 // INT1 (D3) Kesmesi: Reset
@@ -25,55 +43,49 @@ int main(void)
     lcd_basla();
     lcd_temizle();
     uart_basla();
-
-    // 2. Buton Pinleri
+    lcd_yaz(0, "Sayac Aciliyor...");
+    // 2. Pinler
     pin_mod('D', 2, 0); // INT0
     pinW('D', 2, 1);    // Pull-up aç
     pin_mod('D', 3, 0); // INT1
     pinW('D', 3, 1);    // Pull-up aç
-    pin_mod('D', 6, 1);
-    pin_mod('D', 5, 1);
-
-    // 3. Kesmeleri Başlat (Senin kütüphanenle)
+    pin_mod('D', 6, 1); // Çalışıyor LED'i
+    pin_mod('D', 5, 1); // Ses
+    pinW('D', 6, 1);    // Sayaç açılışta çalışıyor
+    _delay_ms(2000);
+    // 3. Kesmeleri Başlat
     kesme_basla(KESME_INT0, TETIK_DUSEN);
     kesme_basla(KESME_INT1, TETIK_DUSEN);
+    
+    _delay_ms(1000);
+    lcd_temizle();
+    lcd_yaz(0, "Sayac Acildi!");
     sei();
     pinW('D', 5, 1);
     _delay_ms(150);
     pinW('D', 5, 0);
+    _delay_ms(1000);
+
     // 4. Başlangıç
     lcd_yaz(0, "SAYAC:");
-    lcd_degerW(1, s);
+
+    // 5. Zamanı timer'a devret: 1000 ms'de bir TIMER1_COMPA_vect
+    timer1_kesme_basla(1000);
+    OCR1B = 1562;             // Her saniyenin 100 ms sonrası (1562 x 64 us)
+    TIMSK1 |= (1 << OCIE1B);  // TIMER1_COMPB_vect'i aç
 
     while (1)
     {
-        if (i == 0)
-        {
-            pinW('D', 6, 1);
-            lcd_degerW(1, s);
-            s++;
-            pinW('D', 5, 1);
-            _delay_ms(100);
 
-            // Ekrana yaz
-
-            // 1 saniye bekle (ama kesmeleri bloke etme)
-            for (uint8_t j = 0; j < 90; j++)
-            {
-                pinW('D', 5, 0);
-                _delay_us(9810);
-            }
-        }
-        else
-        {
-            // Durdurulduysa sadece bekle
-            pinW('D', 6, 0);
-        }
+        lcd_degerW(1, s);
 
         // Debug
         uart_degerW(i);
         uart_yaz(" | ");
         uart_degerW(s);
         uart_yaz("\r\n");
+        _delay_ms(800);
+
+        
     }
 }

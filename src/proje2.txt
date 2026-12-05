@@ -1,0 +1,39 @@
+#include "step.h"
+#define e 0
+#include "analogR.h"
+#include "gpio.h"
+#include "uart.h"
+#include <util/delay.h>
+int main(void)
+{
+    pin_mod('D', 4, 1);
+    pin_mod('D', 5, 1);
+    pin_mod('D', 6, 1);
+    pin_mod('D', 7, 1);
+    step_hiz = 1500;
+    uart_basla();
+    uint32_t i = 0;
+    uint32_t j = 0;
+    uint32_t f = 0;
+    while (1)
+    {
+        i = analogR(0);
+        j = analogR(1);
+        f = i - j;
+        uart_degerW(i);
+        uart_yaz("|");
+        uart_degerW(j);
+        uart_yaz("|");
+        uart_degerW(f);
+        uart_yaz("\r\n");
+        _delay_ms(250); 
+
+        if (f > 440 && f < 1024) {
+            motor_basla('D', 4, 5, 6, 7, 100, 1);
+        }
+        else if (f < 350) {
+            motor_basla('D', 4, 5, 6, 7, 100, 0);
+        }
+        // motor_basla('D', 4, 5, 6, 7, e, 1);
+    }
+}
